@@ -21,7 +21,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .zb{min-width:30px;height:24px;padding:0 7px;border-radius:12px;font-size:11px;font-weight:600;color:#f1efe8;background:rgba(0,0,0,.28)}
 .zb.on{color:#ffd46b;background:rgba(0,0,0,.5)}
 #zl{position:absolute;left:0;right:0;text-align:center;font-size:13px;font-weight:600;color:#ffd46b;opacity:0;transition:opacity .25s;pointer-events:none;z-index:4}
-#vid{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#vid{position:fixed;left:-10000px;top:0;width:320px;height:240px;opacity:0;pointer-events:none;z-index:-1;visibility:visible}
 .bar{position:absolute;left:0;right:0;display:flex;justify-content:space-around;align-items:center}
 #top{top:calc(env(safe-area-inset-top) + 6px);height:48px;padding:0 10px;z-index:5}
 .ib{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:48px;height:44px;gap:1px;font-size:11px;color:#f1efe8}
@@ -101,7 +101,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 <body>
 <div id="app">
   <canvas id="cam"></canvas>
-  <video id="vid" playsinline muted autoplay></video>
+  <video id="vid" playsinline muted autoplay disablepictureinpicture disableremoteplayback controlslist="nodownload nofullscreen noremoteplayback" tabindex="-1"></video>
   <div class="mk" id="m1"></div><div class="mk" id="m2"></div><div class="mk" id="m3"></div><div class="mk" id="m4"></div><div id="frm"></div>
   <div id="zl">1.0×</div><div id="nf"></div>
 
@@ -228,11 +228,17 @@ void main(){
  vec3 orig=S(uv);vec3 c=orig;
  if(uCA>0.){vec2 d=(uv-.5)*uCA;c=vec3(S(uv+d).r,orig.g,S(uv-d).b);}
  float sf=max(uSoft,clamp((uAuto-1.2)*.4,0.,.55));
+ vec2 px=1./uRes;
+ {
+  vec3 b4=(S(uv+vec2(px.x,0.))+S(uv-vec2(px.x,0.))+S(uv+vec2(0.,px.y))+S(uv-vec2(0.,px.y)))*.25;
+  float shp=.75*(1.-clamp(sf*1.2,0.,.6));
+  c=c+(orig-b4)*shp;
+ }
  if(sf>0.){
-  vec2 r=asp*(.002+.006*sf);vec3 b=vec3(0.);
+  vec2 r=px*(.9+1.4*sf);vec3 b=vec3(0.);
   b+=S(uv+vec2(r.x,0.));b+=S(uv-vec2(r.x,0.));b+=S(uv+vec2(0.,r.y));b+=S(uv-vec2(0.,r.y));
   b+=S(uv+r*.7);b+=S(uv-r*.7);b+=S(uv+vec2(r.x,-r.y)*.7);b+=S(uv-vec2(r.x,-r.y)*.7);
-  b/=8.;c=mix(c,(b+c)*.5,clamp(sf,0.,1.)*.9);
+  b/=8.;c=mix(c,(b+c)*.5,clamp(sf,0.,1.)*.6);
  }
  if(uBloom>0.){
   vec3 g=vec3(0.);
@@ -511,7 +517,8 @@ async function shoot(){
   let src=null,ref=null,dz=digZoom(),au=autoV;
   if(stream){
    const vr=vid.videoWidth/vid.videoHeight;
-   if(S.hq&&imgCap){try{const blob=await imgCap.takePhoto();const bmp=await createImageBitmap(blob);
+   if(S.hq&&imgCap){try{let ps={};try{const pc=await imgCap.getPhotoCapabilities();if(pc.imageWidth&&pc.imageWidth.max)ps.imageWidth=pc.imageWidth.max;if(pc.imageHeight&&pc.imageHeight.max)ps.imageHeight=pc.imageHeight.max;}catch(e){}
+     const blob=await imgCap.takePhoto(ps).catch(()=>imgCap.takePhoto());const bmp=await createImageBitmap(blob);
      if((bmp.width>bmp.height)===(vid.videoWidth>vid.videoHeight)){src=toCanvas(bmp,3600);ref=vr;dz=digZoom()}}catch(e){src=null}}
    if(!src){src=toCanvas(vid,3600);ref=null}
   }else{src=toCanvas(scene,640)}
@@ -549,7 +556,7 @@ function renderResult(){
  [...$("#dateSeg").children].forEach(b=>b.classList.toggle("on",b.dataset.m===S.dateMode));
 }
 function openResult(base){last={base:base,date:new Date()};$("#res").style.display="flex";renderResult()}
-function blobOf(){return new Promise(r=>curOut.toBlob(r,"image/jpeg",.93))}
+function blobOf(){return new Promise(r=>curOut.toBlob(r,"image/jpeg",.96))}
 function fname(){const d=last.date;return "filmcam_"+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"_"+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+".jpg"}
 async function saveFile(){
  const b=await blobOf();const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=fname();
@@ -575,9 +582,9 @@ async function toPhone(blob,name){
 let gItems=[],gUrls=[],gCur=null;
 async function saveToGallery(){
  const d=last.date,id=d.getTime();
- const blob=await toBlob(last.base,.93),th=await thumbOf(last.base);
+ const blob=await toBlob(last.base,.96),th=await thumbOf(last.base);
  await GDB.put({id:id,ts:id,blob:blob,th:th,mode:S.dateMode});
- if(S.alsoPhone)await toPhone(await toBlob(curOut,.93),fname());
+ if(S.alsoPhone)await toPhone(await toBlob(curOut,.96),fname());
  else toast("갤러리에 저장했어요",1600);
  $("#res").style.display="none";updGalBtn();if($("#gal").style.display==="flex")openGal();
 }
@@ -605,8 +612,8 @@ async function openView(id){gCur=gItems.find(o=>o.id===id);if(!gCur)return;$("#g
 $("#gvBack").onclick=()=>{$("#gv").style.display="none"};
 $("#gvSeg").onclick=async e=>{const m=e.target.dataset&&e.target.dataset.m;if(!m||!gCur)return;gCur.mode=m;await GDB.put({id:gCur.id,ts:gCur.ts,blob:gCur.blob,th:gCur.th,mode:m});renderView()};
 $("#gvDel").onclick=async()=>{if(!gCur||!confirm("이 사진을 지울까요? 되돌릴 수 없어요."))return;await GDB.del(gCur.id);$("#gv").style.display="none";await openGal();updGalBtn()};
-$("#gvShare").onclick=async()=>{try{const b=await toBlob(gCur.out,.93);await navigator.share({files:[new File([b],"film_"+gCur.id+".jpg",{type:"image/jpeg"})]})}catch(e){}};
-$("#gvPhone").onclick=async()=>{if(gCur)await toPhone(await toBlob(gCur.out,.93),"film_"+gCur.id+".jpg")};
+$("#gvShare").onclick=async()=>{try{const b=await toBlob(gCur.out,.96);await navigator.share({files:[new File([b],"film_"+gCur.id+".jpg",{type:"image/jpeg"})]})}catch(e){}};
+$("#gvPhone").onclick=async()=>{if(gCur)await toPhone(await toBlob(gCur.out,.96),"film_"+gCur.id+".jpg")};
 $("#gClose").onclick=()=>{$("#gal").style.display="none"};
 $("#gImport").onclick=()=>{pick()};
 
